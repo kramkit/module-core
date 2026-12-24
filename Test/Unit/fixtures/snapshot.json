@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": 7,
+  "sections": {
+    "products": [
+      {"id":"free-gift","module":"KramKit_FreeGift","name":"Free Gift","summary":"Configure gift offers.","url":"https://kramkit.com/modules/free-gift","latest_version":"2.0.1","features":["Gift selection"]},
+      {"id":"blog","module":"KramKit_Blog","name":"Blog","summary":"Publish articles.","url":"https://kramkit.com/modules/blog"}
+    ],
+    "documents": [
+      {"id":"free-gift-rules","module":"KramKit_FreeGift","versions":["2.0.1"],"language":"en_US","title":"Gift rules","body":"Choose the qualification condition.","url":"https://docs.kramkit.com/free-gift/rules"}
+    ],
+    "services": [],
+    "providers": [],
+    "routing": [],
+    "instructions": [],
+    "recommendations": [],
+    "messages": []
+  }
+}

@@ -1,0 +1,64 @@
+<?php
+/**
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \KramKit\Core\ViewModel\InventoryStatus $viewModel
+ */
+$viewModel = $block->getViewModel();
+$status = $viewModel->status();
+$manageUrl = $block->getUrl('kramkitcore/inventory/manage');
+$formKey = $block->getFormKey();
+?>
+<div class="kramkit-extensions kramkit-inventory">
+    <p><a href="<?= $escaper->escapeUrl($block->getUrl('kramkitcore/extensions/index')) ?>"><?= $escaper->escapeHtml(__('Back to Extensions')) ?></a></p>
+    <section class="kramkit-card">
+        <h2><?= $escaper->escapeHtml($viewModel->label($status)) ?></h2>
+        <p><?= $escaper->escapeHtml(__('Connect only environments you control. Keep a separate deployment signing key for each production, staging or local environment.')) ?></p>
+        <dl class="kramkit-facts">
+            <dt><?= $escaper->escapeHtml(__('Store hostname')) ?></dt>
+            <dd><code><?= $escaper->escapeHtml($status['hostname'] ?? __('Unavailable')) ?></code></dd>
+            <dt><?= $escaper->escapeHtml(__('Environment public key')) ?></dt>
+            <dd><code><?= $escaper->escapeHtml($status['public_key'] ?? __('Unavailable')) ?></code></dd>
+            <?php if ($status['fingerprint'] !== null): ?>
+                <dt><?= $escaper->escapeHtml(__('Public key fingerprint')) ?></dt>
+                <dd><code><?= $escaper->escapeHtml($status['fingerprint']) ?></code></dd>
+            <?php endif; ?>
+            <?php if (isset($status['expires_at'])): ?>
+                <dt><?= $escaper->escapeHtml(__('Authorization expires (UTC)')) ?></dt>
+                <dd><?= $escaper->escapeHtml(gmdate(DATE_ATOM, $status['expires_at'])) ?></dd>
+                <dt><?= $escaper->escapeHtml(__('Inventory last received (UTC)')) ?></dt>
+                <dd><?= $escaper->escapeHtml(isset($status['received_at']) ? gmdate(DATE_ATOM, $status['received_at']) : __('Awaiting the first check')) ?></dd>
+            <?php endif; ?>
+        </dl>
+        <?php if ($status['public_key'] === null || $status['hostname'] === null): ?>
+            <p><?= $escaper->escapeHtml(__('Ask the deployment administrator to configure the signing key and the base URL of the default storefront.')) ?></p>
+        <?php else: ?>
+            <ol>
+                <li><a href="https://kramkit.com/account/" rel="noreferrer"><?= $escaper->escapeHtml(__('Sign in to KramKit with Google')) ?></a><?= $escaper->escapeHtml(__(' and open My workspace → Magento stores.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Submit the HTTPS store URL, this environment’s public key and its environment type for verification. Compare the fingerprint before authorizing inventory sharing.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('After approval, generate a one-time code. Use the code within five minutes to connect this environment or replace its authorization.')) ?></li>
+            </ol>
+            <form class="kramkit-consent" action="<?= $escaper->escapeUrl($manageUrl) ?>" method="post" autocomplete="off">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
+                <label for="kramkit-store-code"><?= $escaper->escapeHtml(__('One-time authorization code')) ?></label>
+                <input class="admin__control-text" id="kramkit-store-code" name="authorization_code" type="password"
+                       maxlength="512" autocomplete="off" spellcheck="false" required>
+                <label class="kramkit-check">
+                    <input type="checkbox" name="consent" value="1" required>
+                    <span><?= $escaper->escapeHtml(__('I authorize KramKit to receive this store’s hostname, enabled KramKit module names and verified versions, Magento and PHP versions, loaded PHP extension names, default storefront theme and relevant Composer package versions. Inventory is sent when an authorized administrator checks for updates and on the refresh schedule.')) ?></span>
+                </label>
+                <button class="action-primary" type="submit" name="operation" value="connect">
+                    <?= $escaper->escapeHtml($status['status'] === 'connected' ? __('Replace authorization') : __('Authorize inventory sharing')) ?>
+                </button>
+            </form>
+        <?php endif; ?>
+        <?php if ($status['registered'] || $status['status'] === 'unavailable'): ?>
+            <form class="kramkit-disconnect" action="<?= $escaper->escapeUrl($manageUrl) ?>" method="post">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
+                <button class="action-secondary" type="submit" name="operation" value="disconnect">
+                    <?= $escaper->escapeHtml(__('Disconnect store')) ?>
+                </button>
+            </form>
+        <?php endif; ?>
+    </section>
+</div>

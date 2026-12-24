@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="KramKit_Core::connection" title="KramKit Connection" translate="title"
+             module="KramKit_Core" sortOrder="75" parent="Magento_Backend::system_tools"
+             action="kramkitcore/connection/index" resource="KramKit_Core::connection"/>
+        <add id="KramKit_Core::extensions" title="KramKit Extensions" translate="title"
+             module="KramKit_Core" sortOrder="76" parent="Magento_Backend::system_tools"
+             action="kramkitcore/extensions/index" resource="KramKit_Core::extensions"/>
+    </menu>
+</config>

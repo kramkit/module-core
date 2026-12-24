@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="kramkit_core_state" resource="default" engine="innodb" comment="KramKit Core State">
+        <column xsi:type="varchar" name="state_key" nullable="false" length="32" comment="State Key"/>
+        <column xsi:type="mediumtext" name="value" nullable="false" comment="State Value"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="state_key"/>
+        </constraint>
+    </table>
+</schema>

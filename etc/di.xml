@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="KramKit\AiAssistant\Api\CentralInterface" type="KramKit\Core\Model\Central"/>
+    <preference for="KramKit\Core\Api\TransportInterface" type="KramKit\Core\Model\CurlTransport"/>
+    <virtualType name="KramKit\Core\Model\TrialTransport" type="KramKit\Core\Model\CurlTransport">
+        <arguments>
+            <argument name="origin" xsi:type="string">https://kramkit.com</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="KramKit\Core\Model\ExtensionsCatalog" type="KramKit\Core\Model\CatalogSynchronizer">
+        <arguments>
+            <argument name="transport" xsi:type="object">KramKit\Core\Model\TrialTransport</argument>
+            <argument name="stateKey" xsi:type="string">extensions_catalog</argument>
+            <argument name="lockName" xsi:type="string">kramkit_core_extensions_catalog</argument>
+        </arguments>
+    </virtualType>
+    <type name="KramKit\Core\Model\InventoryConnection">
+        <arguments>
+            <argument name="transport" xsi:type="object">KramKit\Core\Model\TrialTransport</argument>
+        </arguments>
+    </type>
+    <type name="KramKit\Core\Cron\Refresh">
+        <arguments>
+            <argument name="catalog" xsi:type="object">KramKit\Core\Model\ExtensionsCatalog</argument>
+        </arguments>
+    </type>
+    <type name="KramKit\Core\ViewModel\Extensions">
+        <arguments>
+            <argument name="catalog" xsi:type="object">KramKit\Core\Model\ExtensionsCatalog</argument>
+        </arguments>
+    </type>
+    <type name="KramKit\Core\Controller\Adminhtml\Extensions\Refresh">
+        <arguments>
+            <argument name="catalog" xsi:type="object">KramKit\Core\Model\ExtensionsCatalog</argument>
+        </arguments>
+    </type>
+    <type name="KramKit\Core\Console\InventoryCommand">
+        <arguments>
+            <argument name="catalog" xsi:type="object">KramKit\Core\Model\ExtensionsCatalog</argument>
+        </arguments>
+    </type>
+    <type name="Magento\Framework\Console\CommandList">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="kramkit_central_connection" xsi:type="object">KramKit\Core\Console\ConnectionCommand</item>
+                <item name="kramkit_store_inventory" xsi:type="object">KramKit\Core\Console\InventoryCommand</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

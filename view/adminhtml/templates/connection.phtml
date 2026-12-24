@@ -1,0 +1,99 @@
+<?php
+/**
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \KramKit\Core\ViewModel\ConnectionStatus $viewModel
+ */
+$viewModel = $block->getViewModel();
+$status = $viewModel->getStatus();
+$manageUrl = $block->getUrl('kramkitcore/connection/manage');
+?>
+<div class="admin__fieldset">
+    <p><strong><?= $escaper->escapeHtml($viewModel->getLabel($status)) ?></strong></p>
+    <?php if ($status['public_key'] !== null): ?>
+        <dl>
+            <dt><?= $escaper->escapeHtml(__('Environment public key')) ?></dt>
+            <dd><code><?= $escaper->escapeHtml($status['public_key']) ?></code></dd>
+            <?php if ($status['fingerprint'] !== null): ?>
+                <dt><?= $escaper->escapeHtml(__('Public key fingerprint')) ?></dt>
+                <dd><code><?= $escaper->escapeHtml($status['fingerprint']) ?></code></dd>
+            <?php endif; ?>
+            <?php if ($status['status'] === 'connected'): ?>
+                <dt><?= $escaper->escapeHtml(__('Authorization expires (UTC)')) ?></dt>
+                <dd><?= $escaper->escapeHtml(gmdate(DATE_ATOM, $status['expires_at'])) ?></dd>
+            <?php endif; ?>
+        </dl>
+    <?php endif; ?>
+    <p>
+        <a href="https://kramkit.com/account/" target="_blank" rel="noopener noreferrer">
+            <?= $escaper->escapeHtml(__('Open KramKit account (opens in a new tab)')) ?>
+        </a>
+    </p>
+
+    <?php if ($status['status'] === 'unavailable'): ?>
+        <p><?= $escaper->escapeHtml(__('Ask your deployment administrator to recover the existing connection before changing it.')) ?></p>
+    <?php elseif ($status['other_scopes']): ?>
+        <p><?= $escaper->escapeHtml(__('This connection also manages support or inventory. Use the Magento CLI to manage its scopes and disconnection.')) ?></p>
+    <?php else: ?>
+        <?php if ($status['public_key'] === null): ?>
+            <p><?= $escaper->escapeHtml(__('Ask your deployment administrator to configure a signing key for this environment.')) ?></p>
+        <?php else: ?>
+            <p><?= $escaper->escapeHtml(__('KramKit verifies that you control the store and approves this environment’s public key before issuing a code.')) ?></p>
+            <ol>
+                <li><?= $escaper->escapeHtml(__('In your KramKit account, open your workspace and select Shared AI for Magento.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Compare the public key fingerprint shown here with the fingerprint in your account. Choose the permissions there to get a one-time code.')) ?></li>
+                <li><?= $escaper->escapeHtml(__('Enter the code below and confirm the same permissions for this environment.')) ?></li>
+            </ol>
+            <p><?= $escaper->escapeHtml(__('Enable the Assistant and AI questions under Stores > Configuration > General > KramKit AI Assistant. If you previously used personal AI, clear the saved personal API key and select the KramKit gateway route.')) ?></p>
+
+            <form action="<?= $escaper->escapeUrl($manageUrl) ?>" method="post" autocomplete="off">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>">
+                <input type="hidden" name="operation" value="connect">
+                <fieldset class="admin__fieldset">
+                    <legend class="admin__legend">
+                        <span><?= $escaper->escapeHtml(__('Authorize this environment')) ?></span>
+                    </legend>
+                    <div class="admin__field">
+                        <label class="admin__field-label" for="kramkit-authorization-code">
+                            <span><?= $escaper->escapeHtml(__('One-time authorization code')) ?></span>
+                        </label>
+                        <div class="admin__field-control">
+                            <input type="password" class="admin__control-text" id="kramkit-authorization-code"
+                                   name="authorization_code" maxlength="512" autocomplete="off" spellcheck="false" required>
+                        </div>
+                    </div>
+                    <div class="admin__field admin__field-option">
+                        <input type="checkbox" class="admin__control-checkbox" id="kramkit-chat-consent"
+                               name="consent" value="1">
+                        <label class="admin__field-label" for="kramkit-chat-consent">
+                            <?= $escaper->escapeHtml(__('I authorize sending selected AI messages, limited store context and the response schema to KramKit for shared AI chat when an administrator submits a question.')) ?>
+                        </label>
+                    </div>
+                    <div class="admin__field admin__field-option">
+                        <input type="checkbox" class="admin__control-checkbox" id="kramkit-support-consent"
+                               name="support" value="1">
+                        <label class="admin__field-label" for="kramkit-support-consent">
+                            <?= $escaper->escapeHtml(__('Allow reviewed support messages, replies and unread notices. No ticket content goes to AI.')) ?>
+                        </label>
+                    </div>
+                    <button type="submit" class="action-primary">
+                        <span><?= $escaper->escapeHtml(__('Confirm permissions')) ?></span>
+                    </button>
+                </fieldset>
+            </form>
+        <?php endif; ?>
+
+        <?php if (!empty($status['scopes'])): ?>
+            <form action="<?= $escaper->escapeUrl($manageUrl) ?>" method="post">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>">
+                <input type="hidden" name="operation" value="disconnect">
+                <?php if (in_array('support', $status['scopes'], true)): ?>
+                    <input type="hidden" name="include_support" value="1">
+                <?php endif; ?>
+                <button type="submit" class="action-secondary">
+                    <span><?= $escaper->escapeHtml(__('Disconnect all listed permissions')) ?></span>
+                </button>
+            </form>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>

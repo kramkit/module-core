@@ -1,0 +1,202 @@
+<?php
+/**
+ * @var \Magento\Backend\Block\Template $block
+ * @var \Magento\Framework\Escaper $escaper
+ * @var \KramKit\Core\ViewModel\Extensions $viewModel
+ */
+$viewModel = $block->getViewModel();
+$tab = $viewModel->tab();
+$catalog = $viewModel->catalog();
+$products = array_column($catalog['products'], null, 'module');
+$connected = $viewModel->connected();
+$canManage = $viewModel->canManageInventory();
+$indexUrl = $block->getUrl('kramkitcore/extensions/index');
+$refreshUrl = $block->getUrl('kramkitcore/extensions/refresh');
+$formKey = $block->getFormKey();
+$tabs = ['installed' => __('Installed'), 'updates' => __('Updates'), 'discover' => __('Discover')];
+?>
+<div class="kramkit-extensions">
+    <div class="kramkit-toolbar">
+        <nav class="kramkit-tabs" aria-label="<?= $escaper->escapeHtmlAttr(__('Extensions sections')) ?>">
+            <?php foreach ($tabs as $key => $label): ?>
+                <a href="<?= $escaper->escapeUrl($block->getUrl('kramkitcore/extensions/index', ['tab' => $key])) ?>"
+                    <?= $tab === $key ? 'aria-current="page"' : '' ?>><?= $escaper->escapeHtml($label) ?></a>
+            <?php endforeach; ?>
+        </nav>
+        <?php if ($canManage): ?>
+            <a class="action-secondary" href="<?= $escaper->escapeUrl($block->getUrl('kramkitcore/inventory/index')) ?>">
+                <?= $escaper->escapeHtml($connected ? __('Manage store connection') : __('Connect store')) ?>
+            </a>
+        <?php endif; ?>
+    </div>
+
+    <?php if (!$connected): ?>
+        <p class="kramkit-note"><?= $escaper->escapeHtml(__('Connect this store to see eligible updates and compatibility assessments. Your installed extensions work offline.')) ?></p>
+    <?php endif; ?>
+
+    <div class="kramkit-toolbar kramkit-section-heading">
+        <h2><?= $escaper->escapeHtml($tabs[$tab]) ?></h2>
+        <?php if ($tab === 'updates' && $canManage && $connected): ?>
+            <form action="<?= $escaper->escapeUrl($refreshUrl) ?>" method="post">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
+                <button class="action-secondary" type="submit" name="operation" value="inventory">
+                    <?= $escaper->escapeHtml(__('Check for updates')) ?>
+                </button>
+            </form>
+        <?php elseif ($tab === 'discover'): ?>
+            <form action="<?= $escaper->escapeUrl($refreshUrl) ?>" method="post">
+                <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($formKey) ?>">
+                <input type="hidden" name="tab" value="discover">
+                <button class="action-secondary" type="submit" name="operation" value="catalog">
+                    <?= $escaper->escapeHtml(__('Refresh catalog')) ?>
+                </button>
+            </form>
+        <?php endif; ?>
+    </div>
+
+    <?php if ($tab === 'installed'): ?>
+        <?php $modules = $viewModel->modules(); ?>
+        <?php if ($modules === []): ?>
+            <p><?= $escaper->escapeHtml(__('There are no enabled KramKit modules.')) ?></p>
+        <?php else: ?>
+            <div class="kramkit-table-wrap">
+                <table class="data-grid kramkit-installed">
+                    <thead>
+                        <tr>
+                            <th class="data-grid-th" scope="col"><?= $escaper->escapeHtml(__('Extension')) ?></th>
+                            <th class="data-grid-th" scope="col"><?= $escaper->escapeHtml(__('Installed version')) ?></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($modules as $module => $version): ?>
+                        <tr>
+                            <th scope="row">
+                                <?php if (isset($products[$module])): ?>
+                                    <a href="<?= $escaper->escapeUrl($products[$module]['url']) ?>" rel="noreferrer">
+                                        <?= $escaper->escapeHtml($products[$module]['name']) ?>
+                                    </a>
+                                    <span class="kramkit-muted kramkit-block"><?= $escaper->escapeHtml($module) ?></span>
+                                <?php else: ?>
+                                    <?= $escaper->escapeHtml($module) ?>
+                                <?php endif; ?>
+                            </th>
+                            <td><?= $escaper->escapeHtml($version ?? __('Unverified')) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    <?php elseif ($tab === 'updates'): ?>
+        <?php $report = $viewModel->updates(); ?>
+        <?php if ($report['received_at'] !== null): ?>
+            <?php $received = gmdate(DATE_ATOM, $report['received_at']); ?>
+            <p class="kramkit-muted">
+                <?= $escaper->escapeHtml(__('Inventory last received (UTC)')) ?>
+                <time datetime="<?= $escaper->escapeHtmlAttr($received) ?>"><?= $escaper->escapeHtml($received) ?></time>
+            </p>
+        <?php endif; ?>
+        <?php if ($report['outdated']): ?>
+            <p class="kramkit-note"><?= $escaper->escapeHtml(__('The local configuration has changed. Check for updates again before using an upgrade plan.')) ?></p>
+        <?php elseif ($report['received_at'] === null): ?>
+            <p><?= $escaper->escapeHtml(__('An assessment for this environment is not available yet.')) ?></p>
+        <?php elseif ($report['assessments'] === []): ?>
+            <p><?= $escaper->escapeHtml(__('KramKit found no newer releases available to this environment at the last check.')) ?></p>
+        <?php else: ?>
+            <?php $planLabels = [
+                'changes' => __('Changes'), 'risks' => __('Risks'), 'dependencies' => __('Dependencies'),
+                'database' => __('Database'), 'configuration' => __('Configuration'), 'maintenance' => __('Maintenance'),
+                'checks' => __('Acceptance checks'), 'rollback' => __('Rollback'),
+            ]; ?>
+            <div class="kramkit-grid">
+                <?php foreach ($report['assessments'] as $assessment): ?>
+                    <article class="kramkit-card">
+                        <h3><?= $escaper->escapeHtml($products[$assessment['module']]['name'] ?? $assessment['module']) ?></h3>
+                        <p class="kramkit-muted"><?= $escaper->escapeHtml($assessment['package']) ?></p>
+                        <p><?= $escaper->escapeHtml(__('Installed %1 · Available %2', $assessment['installed'], $assessment['target'])) ?></p>
+                        <p class="kramkit-status" data-state="<?= $escaper->escapeHtmlAttr($assessment['status']) ?>">
+                            <?= $escaper->escapeHtml($viewModel->assessmentLabel($assessment['status'])) ?>
+                        </p>
+                        <?php if ($assessment['reasons'] !== []): ?>
+                            <ul class="kramkit-evidence">
+                                <?php foreach ($assessment['reasons'] as $reason): ?>
+                                    <li><?= $escaper->escapeHtml($reason) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                        <details class="kramkit-details">
+                            <summary><?= $escaper->escapeHtml(__('Review upgrade plan')) ?></summary>
+                            <dl class="kramkit-facts">
+                                <?php foreach ($planLabels as $name => $label): ?>
+                                    <dt><?= $escaper->escapeHtml($label) ?></dt>
+                                    <dd><?= $escaper->escapeHtml($assessment['plan'][$name] !== '' ? $assessment['plan'][$name] : __('No reviewed details provided.')) ?></dd>
+                                <?php endforeach; ?>
+                            </dl>
+                            <?php if ($assessment['plan']['commands'] !== []): ?>
+                                <h4><?= $escaper->escapeHtml(__('Commands for review')) ?></h4>
+                                <pre><code><?= $escaper->escapeHtml(implode("\n", $assessment['plan']['commands'])) ?></code></pre>
+                            <?php endif; ?>
+                        </details>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    <?php else: ?>
+        <?php $discover = $viewModel->discover($catalog['products']); ?>
+        <?php if ($catalog['version'] === null): ?>
+            <p><?= $escaper->escapeHtml(__('The public catalog is unavailable in the local cache. Refresh to retrieve it.')) ?></p>
+        <?php else: ?>
+            <p class="kramkit-muted">
+                <?= $escaper->escapeHtml(__('Catalog snapshot saved (UTC)')) ?>
+                <time datetime="<?= $escaper->escapeHtmlAttr($catalog['updated_at']) ?>"><?= $escaper->escapeHtml($catalog['updated_at']) ?></time>
+            </p>
+            <form class="kramkit-filters" action="<?= $escaper->escapeUrl($indexUrl) ?>" method="get">
+                <input type="hidden" name="tab" value="discover">
+                <div>
+                    <label for="kramkit-search"><?= $escaper->escapeHtml(__('Search extensions')) ?></label>
+                    <input id="kramkit-search" class="admin__control-text" type="search" name="q" maxlength="120"
+                           value="<?= $escaper->escapeHtmlAttr($discover['query']) ?>">
+                </div>
+                <?php if ($discover['categories'] !== []): ?>
+                    <div>
+                        <label for="kramkit-category"><?= $escaper->escapeHtml(__('Category')) ?></label>
+                        <select id="kramkit-category" class="admin__control-select" name="category">
+                            <option value=""><?= $escaper->escapeHtml(__('All categories')) ?></option>
+                            <?php foreach ($discover['categories'] as $category): ?>
+                                <option value="<?= $escaper->escapeHtmlAttr($category) ?>"
+                                    <?= $category === $discover['category'] ? 'selected' : '' ?>>
+                                    <?= $escaper->escapeHtml($viewModel->categoryLabel($category)) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <button type="submit" class="action-secondary"><?= $escaper->escapeHtml(__('Apply filters')) ?></button>
+            </form>
+            <?php if ($discover['products'] === []): ?>
+                <p><?= $escaper->escapeHtml(__('No catalog entries match these filters.')) ?></p>
+            <?php else: ?>
+                <div class="kramkit-grid">
+                    <?php foreach ($discover['products'] as $product): ?>
+                        <article class="kramkit-card">
+                            <?php if (isset($product['category'])): ?>
+                                <p class="kramkit-muted"><?= $escaper->escapeHtml($viewModel->categoryLabel($product['category'])) ?></p>
+                            <?php endif; ?>
+                            <h3><a href="<?= $escaper->escapeUrl($product['url']) ?>" rel="noreferrer"><?= $escaper->escapeHtml($product['name']) ?></a></h3>
+                            <p><?= $escaper->escapeHtml($product['summary']) ?></p>
+                            <?php if (isset($product['image'])): ?>
+                                <details class="kramkit-details" data-mage-init='{"KramKit_Core/js/preview":{}}'>
+                                    <summary><?= $escaper->escapeHtml(__('View screenshot')) ?></summary>
+                                    <div data-role="preview"
+                                         data-src="<?= $escaper->escapeHtmlAttr($product['image']) ?>"
+                                         data-alt="<?= $escaper->escapeHtmlAttr(__('%1 screenshot', $product['name'])) ?>"
+                                         data-failure="<?= $escaper->escapeHtmlAttr(__('Screenshot unavailable.')) ?>"></div>
+                                </details>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <css src="KramKit_Core::css/extensions.css"/>
+    </head>
+    <body>
+        <referenceContainer name="content">
+            <block class="Magento\Backend\Block\Template" name="kramkit.core.inventory"
+                   template="KramKit_Core::inventory.phtml" aclResource="KramKit_Core::inventory" cacheable="false">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">KramKit\Core\ViewModel\InventoryStatus</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>
