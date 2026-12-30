@@ -39,6 +39,7 @@ final class CentralTest extends TestCase
     private string $mode = 'shared';
     private Central $central;
     private OfflineCentral $offline;
+    private string $coreVersion;
     private string|false $previousKey;
 
     protected function setUp(): void
@@ -73,6 +74,7 @@ final class CentralTest extends TestCase
             [ComponentRegistrar::MODULE, 'KramKit_Core', dirname(__DIR__, 2)],
             [ComponentRegistrar::MODULE, 'KramKit_Unknown', null],
         ]);
+        $this->coreVersion = trim(file_get_contents(dirname(__DIR__, 2) . '/VERSION'));
         $this->offline = new OfflineCentral($modules, $registrar);
         $catalog = new CatalogSynchronizer($this->transport, $this->state, new CatalogData(), $lock, $this->offline);
         $this->central = new Central($this->connection, $catalog, $this->offline);
@@ -85,7 +87,7 @@ final class CentralTest extends TestCase
 
     public function testOfflineInventoryDoesNotClaimUnknownVersions(): void
     {
-        self::assertSame(['KramKit_Core' => '0.1.1', 'KramKit_Unknown' => null], $this->offline->inventory());
+        self::assertSame(['KramKit_Core' => $this->coreVersion, 'KramKit_Unknown' => null], $this->offline->inventory());
         self::assertFalse($this->central->connected());
         self::assertSame('offline', $this->central->request('inventory.sync')['status']);
         self::assertSame([], $this->transport->requests);
@@ -145,7 +147,7 @@ final class CentralTest extends TestCase
         $this->transport->enqueue(204);
         self::assertSame('ok', $this->central->request('inventory.sync')['status']);
         self::assertIsInt($this->connection->status()['inventory_synced_at']);
-        self::assertSame(['modules' => ['KramKit_Core' => '0.1.1', 'KramKit_Unknown' => null]],
+        self::assertSame(['modules' => ['KramKit_Core' => $this->coreVersion, 'KramKit_Unknown' => null]],
             json_decode($this->transport->requests[1][2], true));
         $this->assertSigned($this->transport->requests[1], self::TOKEN);
 

@@ -7,6 +7,11 @@
             <argument name="origin" xsi:type="string">https://kramkit.com</argument>
         </arguments>
     </virtualType>
+    <type name="KramKit\Core\Model\CatalogSynchronizer">
+        <arguments>
+            <argument name="transport" xsi:type="object">KramKit\Core\Model\TrialTransport</argument>
+        </arguments>
+    </type>
     <virtualType name="KramKit\Core\Model\ExtensionsCatalog" type="KramKit\Core\Model\CatalogSynchronizer">
         <arguments>
             <argument name="transport" xsi:type="object">KramKit\Core\Model\TrialTransport</argument>

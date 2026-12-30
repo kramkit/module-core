@@ -171,6 +171,7 @@ final class GatewayRoundTrip extends TestCase
             'KramKit_FreeGift' => new \KramKit\FreeGift\Model\Assistant\ConfigurationProvider(),
         ]);
         $catalog = json_decode(file_get_contents($root . '/KramKit_AiAssistant/etc/products.json'), true, 8, JSON_THROW_ON_ERROR);
+        $catalog = array_filter($catalog, static fn (array $entry): bool => empty($entry['guidance_only']));
         self::assertCount(26, array_unique(array_column($catalog, 'module')));
         $fieldCount = 0;
         foreach ($catalog as $product) {

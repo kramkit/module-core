@@ -1,0 +1,11 @@
+# Release notes
+
+## 0.1.2-rc.1
+
+The Assistant now refreshes public product guides from the storefront catalog endpoint. The Extensions and Assistant caches remain separate. Signed chat and support calls continue to use the API endpoint and require existing installation permissions.
+
+Test in staging with Magento Open Source 2.4.9 and PHP 8.4. Update Core and AI Assistant together, rebuild dependency injection as required by your deployment and clean the configuration cache. Run `bin/magento kramkit:central:connection sync` twice. Confirm the first run loads or retains the current public version and the second reports no change. Upgrading from 0.1.1 requires no database changes or new consent.
+
+## 0.1.1
+
+Introduced the public store connection, installation inventory, update assessments and Extensions catalog.

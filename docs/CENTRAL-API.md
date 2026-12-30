@@ -115,7 +115,7 @@ Customer and installation identifiers are opaque. Authorization codes are 16–5
 
 ## Public catalog
 
-All items are public English source material with version-qualified documentation. The Extensions trial and the shared AI reference contract keep independent local snapshots. Use `kramkit:store:inventory catalog` for the trial catalog and `kramkit:central:connection sync` for the shared AI reference catalog. Local reads use the cached data.
+All items are public English source material with version-qualified documentation. Extensions and Assistant both read the public catalog from `https://kramkit.com` and keep independent local snapshots. Signed chat and support requests stay on `https://api.kramkit.com`. Use `kramkit:store:inventory catalog` for the trial catalog and `kramkit:central:connection sync` for the shared AI reference catalog. Local reads use the cached data.
 
 1. Request `GET /v1/catalog/manifest` with the last accepted `If-None-Match` header, if available. HTTP 304 keeps the accepted snapshot. HTTP 200 returns a bounded ETag and the manifest body.
 2. A manifest contains `schema: 1`, a positive monotonic integer `version` and `delta_from` listing up to 32 earlier versions for which a delta is available. Versions identify immutable content.

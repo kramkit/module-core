@@ -1,6 +1,6 @@
 # KramKit Core
 
-Core is the free store connection, update assessment and public catalog client for Magento. It installs `kramkit/module-ai-assistant:^0.1` as a separate package. Product code remains local during an outage. Registration is optional.
+Core is the free store connection, update assessment and public catalog client for Magento. It installs `kramkit/module-ai-assistant:^0.1` as a separate package. Product code remains local during an outage. Registration is optional. See the [0.1.2-rc.1 release notes](CHANGELOG.md) for catalog refresh and upgrade instructions.
 
 Open **System → Tools → KramKit Extensions** to inspect enabled modules and their locally verified versions. **Updates** shows the latest KramKit assessment for the connected environment. **Discover** uses public content cached by a manual or authorized scheduled refresh. Product screenshots are retrieved when an administrator opens the preview.
 
