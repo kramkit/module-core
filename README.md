@@ -9,7 +9,7 @@ Refresh public product guides from the store and check optional Magento diagnost
 Install both packages from the Magento project root so Composer uses the matching releases.
 
 ```sh
-composer require kramkit/module-core:0.1.2 kramkit/module-ai-assistant:0.1.2 --with-dependencies
+composer require kramkit/module-core:0.1.2 kramkit/module-ai-assistant:^0.1.3 --with-dependencies
 ```
 
 Test on a staging copy before production use. Run the normal Magento upgrade, rebuild generated classes and static assets, and clear the affected caches.
