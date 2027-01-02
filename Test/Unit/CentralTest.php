@@ -204,6 +204,112 @@ final class CentralTest extends TestCase
         self::assertNull($this->state->read('connection'));
     }
 
+    public function testTroubleReportsForwardReviewedEvidenceAsSignedObjects(): void
+    {
+        $this->connect(['support']);
+        self::assertTrue($this->central->supportsTicketDiagnostics());
+        $diagnostics = self::diagnostics();
+        $diagnostics['modules']['KramKit_' . str_repeat('A', 132)] = '2.4.7-p3';
+        $diagnostics['modules']['KramKit_FreeGift'] = '2.4.7-p3';
+        $diagnostics['settings'] = ['cart' => true, 'checkout' => false];
+        for ($index = 1; count($diagnostics['modules']) < 128; ++$index) {
+            $diagnostics['modules']['KramKit_Extra' . $index] = null;
+        }
+        $context = [
+            'module' => 'KramKit_FreeGift', 'version' => '2.4.7-p3', 'magento' => '2.4.9',
+            'diagnostics' => $diagnostics,
+        ];
+        $steps = "Open the gift selector.\nSwitch the selected store.";
+        $expected = str_repeat('é', 800);
+        foreach (['support', 'bug_report', 'configuration_help', 'magento_diagnostics'] as $index => $type) {
+            $this->transport->enqueue(201, '{"data":{"id":"ticket_1","internal_note":"private"}}');
+            $result = $this->central->request('ticket.create', [
+                'type' => $type, 'context' => $context + ['store_name' => 'Hidden'],
+                'steps' => $steps, 'expected' => $expected, 'unknown' => 'Hidden',
+            ] + self::ticketPayload());
+            self::assertSame(['status' => 'ok', 'data' => ['id' => 'ticket_1']], $result);
+            $request = $this->transport->requests[$index + 1];
+            self::assertSame('/v1/support/tickets/create', $request[1]);
+            $this->assertSigned($request, self::TOKEN);
+            $wire = json_decode($request[2], false, 32, JSON_THROW_ON_ERROR);
+            self::assertSame($steps, $wire->steps);
+            self::assertSame($expected, $wire->expected);
+            self::assertInstanceOf(\stdClass::class, $wire->context->diagnostics);
+            foreach (['modules', 'caches', 'indexes', 'settings'] as $field) {
+                self::assertInstanceOf(\stdClass::class, $wire->context->diagnostics->$field);
+            }
+            self::assertSame($context, json_decode($request[2], true, 32, JSON_THROW_ON_ERROR)['context']);
+            self::assertStringNotContainsString('Hidden', $request[2]);
+        }
+    }
+
+    public function testMalformedTroubleReportNeverReachesTransport(): void
+    {
+        $this->connect(['support']);
+        $valid = self::diagnostics();
+        $badReports = [
+            null, 'text', [], [$valid], array_diff_key($valid, ['modules' => true]),
+            ['php' => '8.4.18-dev'] + $valid,
+            ['mode' => 'Production'] + $valid,
+            ['scope' => 'website'] + $valid,
+            ['edition' => null] + $valid,
+            ['page' => str_repeat('a', 121)] + $valid,
+            ['locale' => 'en-US'] + $valid,
+            ['currency' => 'usd'] + $valid,
+            ['theme' => 'Magento/luma/custom'] + $valid,
+            ['theme' => 'Vendor/' . str_repeat('a', 134)] + $valid,
+            ['cron' => '2026-12-30'] + $valid,
+            ['modules' => []] + $valid,
+            ['modules' => array_fill_keys(array_map(static fn ($i) => 'KramKit_M' . $i, range(1, 129)), null)] + $valid,
+            ['modules' => ['KramKit_' . str_repeat('a', 133) => null]] + $valid,
+            ['modules' => ['Magento_Store' => '1.2.3']] + $valid,
+            ['modules' => ['KramKit_Core' => '0.1.2-' . str_repeat('a', 35)]] + $valid,
+            ['modules' => ['KramKit_Core' => 'dev-main']] + $valid,
+            ['modules' => ['KramKit_Core' => false]] + $valid,
+            ['caches' => []] + $valid,
+            ['caches' => ['custom_cache' => 'enabled']] + $valid,
+            ['indexes' => ['catalogsearch_fulltext' => 'unknown']] + $valid,
+            ['settings' => ['cart' => '0']] + $valid,
+            ['settings' => ['path/to/private' => true]] + $valid,
+            ['settings' => ['cart' => true]] + $valid,
+            ['host' => 'store.example'] + $valid,
+        ];
+        foreach ($badReports as $diagnostics) {
+            self::assertSame('invalid', $this->central->request('ticket.create', [
+                'context' => ['diagnostics' => $diagnostics],
+            ] + self::ticketPayload())['status']);
+        }
+        foreach ([['steps' => str_repeat('é', 1201)], ['expected' => str_repeat('x', 801)],
+            ['steps' => null], ['expected' => '  '], ['steps' => "Open\0Admin"], ['expected' => "\xFF"],
+        ] as $invalid) {
+            self::assertSame('invalid', $this->central->request('ticket.create', $invalid + self::ticketPayload())['status']);
+        }
+        self::assertCount(1, $this->transport->requests);
+    }
+
+    public function testOtherTicketTypesAndRepliesKeepTheirExistingWireFields(): void
+    {
+        $this->connect(['support']);
+        $ignored = ['context' => ['diagnostics' => self::diagnostics()], 'steps' => 'Open Admin.', 'expected' => 'Saved.'];
+        foreach (['feature_request', 'custom_development', 'service_request'] as $index => $type) {
+            $this->transport->enqueue(201, '{"data":{"id":"ticket_1"}}');
+            self::assertSame('ok', $this->central->request('ticket.create', [
+                'type' => $type,
+            ] + $ignored + self::ticketPayload())['status']);
+            $wire = json_decode($this->transport->requests[$index + 1][2], false, 32, JSON_THROW_ON_ERROR);
+            self::assertSame([], get_object_vars($wire->context));
+            self::assertObjectNotHasProperty('steps', $wire);
+            self::assertObjectNotHasProperty('expected', $wire);
+        }
+        $this->transport->enqueue(200, '{"data":{"id":"ticket_1"}}');
+        self::assertSame('ok', $this->central->request('ticket.reply', [
+            'id' => 'ticket_1',
+        ] + $ignored + self::ticketPayload())['status']);
+        self::assertSame(['actor', 'id', 'body', 'request_id'], array_keys(json_decode(
+            $this->transport->requests[4][2], true, 32, JSON_THROW_ON_ERROR
+        )));
+    }
+
     public function testPersonalRoutingBlocksEvenDirectCentralChat(): void
     {
         $this->connect(['chat', 'support']);
@@ -349,6 +455,26 @@ final class CentralTest extends TestCase
             'scopes' => $scopes,
         ]], JSON_THROW_ON_ERROR));
         self::assertSame('ok', $this->connection->connect(self::CODE, $scopes, $preserveOtherScopes)['status']);
+    }
+
+    private static function ticketPayload(): array
+    {
+        return [
+            'actor' => 'administrator-1', 'request_id' => 'request-1', 'type' => 'bug_report',
+            'subject' => 'Gift selection', 'body' => 'The gift selector disappears.', 'context' => [],
+        ];
+    }
+
+    private static function diagnostics(): array
+    {
+        return [
+            'php' => '8.4.18', 'mode' => 'production', 'scope' => 'stores',
+            'modules' => ['KramKit_Core' => '0.1.2-rc.1', 'KramKit_Unknown' => null],
+            'edition' => 'Community', 'page' => 'adminhtml_system_config_edit', 'locale' => 'en_US',
+            'currency' => 'USD', 'theme' => 'Magento/luma', 'cron' => 'recent',
+            'caches' => ['config' => 'enabled', 'full_page' => 'invalidated'],
+            'indexes' => ['catalog_product_price' => 'valid', 'catalogsearch_fulltext' => 'working'],
+        ];
     }
 
     private function expire(): void

@@ -7,7 +7,12 @@ use Composer\Autoload\ClassLoader;
 use KramKit\AiAssistant\Model\Action\FieldPolicy;
 use KramKit\AiAssistant\Model\Action\Profiles;
 use KramKit\AiAssistant\Model\Action\ProviderRegistry;
+use KramKit\AiAssistant\Model\Knowledge;
 use KramKit\AiAssistant\Model\OfflineCentral;
+use KramKit\AiAssistant\Model\Review;
+use KramKit\AiAssistant\Model\SafeText;
+use KramKit\AiAssistant\Model\Support;
+use KramKit\AiAssistant\Model\TicketDiagnostics;
 use KramKit\AiAssistant\Model\Proposal;
 use KramKit\AiAssistant\Model\Provider\ProviderException;
 use KramKit\AiAssistant\Model\Provider\RequestGuard;
@@ -20,7 +25,9 @@ use KramKit\Core\Model\Central;
 use KramKit\Core\Model\Connection;
 use KramKit\Core\Model\EnvironmentKey;
 use KramKit\Core\Model\StateStore;
+use Magento\Backend\Model\Auth\Session;
 use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\DeploymentConfig;
 use Magento\Framework\Component\ComponentRegistrarInterface;
@@ -30,6 +37,7 @@ use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\Math\Random;
 use Magento\Framework\Module\Manager;
 use Magento\Framework\Module\ModuleListInterface;
+use Magento\User\Model\User;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
@@ -116,7 +124,7 @@ final class GatewayRoundTrip extends TestCase
 {
     public string $phase = 'setup';
 
-    public function exchange(#[\SensitiveParameter] string $authorizationCode): void
+    public function exchange(#[\SensitiveParameter] string $authorizationCode, bool $supportReport = false): void
     {
         $key = new EnvironmentKey();
         $transport = new StdioTransport();
@@ -147,6 +155,12 @@ final class GatewayRoundTrip extends TestCase
         );
         $catalog = new CatalogSynchronizer($transport, $state, new CatalogData(), $locks, $offline);
         $central = new Central($connection, $catalog, $offline);
+        if ($supportReport) {
+            $this->supportReport($connection, $catalog, $encryptor, $authorizationCode);
+            self::assertSame(3, $transport->requests);
+            self::assertNull($state->read('connection'));
+            return;
+        }
         $router = new Router($settings, $central, new RequestGuard($cache, $locks));
 
         $this->phase = 'connect';
@@ -222,6 +236,74 @@ final class GatewayRoundTrip extends TestCase
         self::assertSame('offline', $central->request('chat', ['messages' => $messages, 'schema' => $schema])['status']);
         self::assertSame(28, $transport->requests);
     }
+
+    private function supportReport(
+        Connection $connection,
+        CatalogSynchronizer $catalog,
+        Encryptor $encryptor,
+        #[\SensitiveParameter] string $authorizationCode
+    ): void {
+        $this->phase = 'support connect';
+        $modules = ['KramKit_FreeGift' => '2.0.1', 'KramKit_Core' => '0.1.2-rc.1', 'KramKit_Unknown' => null];
+        $offline = $this->createStub(OfflineCentral::class);
+        $offline->method('inventory')->willReturn($modules);
+        $central = new Central($connection, $catalog, $offline);
+        self::assertTrue($central->supportsTicketDiagnostics());
+        self::assertFalse($central->connected());
+        self::assertSame('ok', $connection->connect($authorizationCode, ['support'])['status']);
+        self::assertSame(['support'], $connection->status()['scopes']);
+
+        $this->phase = 'support review';
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(14);
+        $session = $this->createStub(Session::class);
+        $review = null;
+        $session->method('__call')->willReturnCallback(static function ($method, $args) use ($user, &$review) {
+            if ($method === 'getUser') {
+                return $user;
+            }
+            self::assertSame('setData', $method);
+            self::assertSame('kramkit_review_ticket', $args[0]);
+            $review = $args[1];
+            return null;
+        });
+        $session->method('getData')->willReturnCallback(static function ($key, $clear) use (&$review) {
+            self::assertSame('kramkit_review_ticket', $key);
+            self::assertTrue($clear);
+            $data = $review;
+            $review = null;
+            return $data;
+        });
+        $platform = $this->createStub(ProductMetadataInterface::class);
+        $platform->method('getVersion')->willReturn('2.4.7-p3');
+        $diagnostics = $this->createStub(TicketDiagnostics::class);
+        $diagnostics->method('capture')->willReturn([
+            'php' => '8.4.18', 'mode' => 'production', 'scope' => 'stores', 'modules' => $modules,
+            'edition' => 'Community', 'page' => 'adminhtml_system_config_edit', 'locale' => 'en_US',
+            'currency' => 'USD', 'theme' => 'Magento/luma', 'settings' => ['cart' => true, 'checkout' => false],
+            'cron' => 'recent', 'caches' => ['config' => 'enabled', 'full_page' => 'invalidated'],
+            'indexes' => ['catalog_product_price' => 'valid', 'catalogsearch_fulltext' => 'working'],
+        ]);
+        $support = new Support($central, new Review($session), new SafeText(), $session, $encryptor, $platform,
+            $this->createStub(Knowledge::class), $diagnostics);
+        $draft = $support->preview(['module' => 'KramKit_Core'], [
+            'type' => 'bug_report', 'support_module' => 'KramKit_FreeGift', 'include_diagnostics' => true,
+            'subject' => 'Gift selection disappears',
+            'body' => 'The gift selector disappears after changing stores.',
+            'steps' => "Open the gift selector.\nSwitch the selected store.",
+            'expected' => 'The gift selector stays visible.',
+        ]);
+        self::assertSame($draft['preview'], $review['payload']);
+        self::assertSame('KramKit_FreeGift', $draft['preview']['context']['module']);
+        $this->phase = 'support report';
+        $result = $support->run('send', $draft['review']);
+        self::assertArrayHasKey('id', $result);
+        self::assertNull($review);
+
+        $this->phase = 'support disconnect';
+        self::assertSame(['status' => 'ok', 'data' => ['disconnected' => true]], $connection->disconnect());
+        self::assertFalse($central->connected());
+    }
 }
 
 function readLine(): array
@@ -248,11 +330,13 @@ function writeLine(#[\SensitiveParameter] array $message): void
 
 try {
     $input = readLine();
-    if (!is_string($input['authorization_code'] ?? null)) {
+    if (!is_string($input['authorization_code'] ?? null)
+        || (array_key_exists('support_report', $input) && !is_bool($input['support_report']))
+    ) {
         throw new RuntimeException();
     }
     $fixture = new GatewayRoundTrip('exchange');
-    $fixture->exchange($input['authorization_code']);
+    $fixture->exchange($input['authorization_code'], $input['support_report'] ?? false);
     writeLine(['done' => true]);
 } catch (Throwable) {
     $phase = isset($fixture) ? $fixture->phase : 'input';

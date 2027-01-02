@@ -12,6 +12,7 @@ class Central implements ChatConnectionInterface
         'support', 'bug_report', 'feature_request', 'configuration_help', 'custom_development',
         'magento_diagnostics', 'service_request',
     ];
+    private const TROUBLE_REPORT_TYPES = ['support', 'bug_report', 'configuration_help', 'magento_diagnostics'];
 
     public function __construct(
         private readonly Connection $connection,
@@ -43,6 +44,11 @@ class Central implements ChatConnectionInterface
     public function request(string $operation, #[\SensitiveParameter] array $payload = []): array
     {
         return $this->requestOperation($operation, $payload);
+    }
+
+    public function supportsTicketDiagnostics(): bool
+    {
+        return true;
     }
 
     public function chatScope(): ?string
@@ -123,10 +129,36 @@ class Central implements ChatConnectionInterface
                 return null;
             }
 
+            $ticketContext = array_intersect_key($context, array_flip(['module', 'version', 'magento']));
+            if (in_array($payload['type'], self::TROUBLE_REPORT_TYPES, true)) {
+                foreach (['steps' => 1200, 'expected' => 800] as $field => $limit) {
+                    if (array_key_exists($field, $payload)) {
+                        $value = $payload[$field];
+                        if (!Protocol::text($value, $limit * 4)
+                            || preg_match('/^.{1,' . $limit . '}$/Dsu', $value) !== 1
+                        ) {
+                            return null;
+                        }
+                        $data[$field] = $value;
+                    }
+                }
+                if (array_key_exists('diagnostics', $context)) {
+                    $diagnostics = TicketDiagnostics::object($context['diagnostics']);
+                    $module = $ticketContext['module'] ?? null;
+                    if ($diagnostics === null || (isset($diagnostics->settings) && !$module)
+                        || ($module && (!property_exists($diagnostics->modules, $module)
+                            || $diagnostics->modules->$module !== ($ticketContext['version'] ?? null)))
+                    ) {
+                        return null;
+                    }
+                    $ticketContext['diagnostics'] = $diagnostics;
+                }
+            }
+
             $data += [
                 'type' => $payload['type'],
                 'subject' => $payload['subject'],
-                'context' => (object)array_intersect_key($context, array_flip(['module', 'version', 'magento'])),
+                'context' => (object)$ticketContext,
             ];
         }
 

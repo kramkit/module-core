@@ -75,7 +75,7 @@ The CLI status command displays the environment public key. The store inventory 
 | Scope | Approved data and purpose |
 | --- | --- |
 | `chat` | Selected chat messages and response schema for eligible shared AI requests. |
-| `support` | Operator-reviewed ticket subject, body and limited module context, an opaque operator identifier, replies and unread status. |
+| `support` | Operator-reviewed ticket subject, body and limited module context, optional reproduction evidence for trouble reports, an opaque operator identifier, replies and unread status. |
 | `inventory` | Enabled KramKit module names and verified versions for this environment's inventory. |
 
 The client stores credentials and granted scopes together with the public key, consent time and last confirmed inventory sync time. It encrypts the record using Magento's encryptor. It checks both the current environment key and relevant consent before doing any authenticated network work. A copied database and Magento encryption key still require the original deployment-only signing seed to authorize a request. Canonical bytes are signed on every authenticated request. The server rejects requests without proof from the key registered to that credential. Local disconnection deletes the credential and consent before it attempts remote revocation. The portal must offer immediate revocation for remote revocation failures and atomic replacement when an authorized operator reconnects or rotates a credential. Replacing the Magento encryption key or environment signing seed may require enrollment again.
@@ -141,7 +141,7 @@ All routes use signed POST requests. The support scope allows ticket access inde
 | Client operation | Route | Request | Successful `data` |
 | --- | --- | --- | --- |
 | `chat` | `/v1/assistant/chat` | `messages` with `role` and `content`. Optional JSON-object `schema` and Magento `locale` such as `en_US`. | `text` containing the assistant's response, including structured JSON text when a schema was requested. |
-| `ticket.create` | `/v1/support/tickets/create` | `actor`, `request_id`, `type`, `subject`, `body`, `context` with optional `module`, `version` and `magento`. A feature request can include `share_need: true` with separate consent and a recognized module. | `id`. |
+| `ticket.create` | `/v1/support/tickets/create` | `actor`, `request_id`, `type`, `subject`, `body`, `context` with optional `module`, `version` and `magento`. Trouble report types can include optional `steps`, `expected` and `context.diagnostics`. A feature request can include `share_need: true` with separate consent and a recognized module. | `id`. |
 | `ticket.list` | `/v1/support/tickets/list` | `actor`. | `tickets` list with `id`, `subject`, `unread` boolean. |
 | `ticket.read` | `/v1/support/tickets/read` | `actor`, `id`. | `id`, `subject`, `messages` list of `body` and `author`, and a `url` to the tenant-protected portal ticket. |
 | `ticket.reply` | `/v1/support/tickets/reply` | `actor`, `id`, `request_id`, `body`. | Same ticket `id`. |
@@ -149,6 +149,26 @@ All routes use signed POST requests. The support scope allows ticket access inde
 | `inventory.sync` | `/v1/installation/inventory` | Core computes `modules` locally on request. | Empty object or HTTP 204. |
 
 Supported ticket types are `support`, `bug_report`, `feature_request`, `configuration_help`, `custom_development`, `magento_diagnostics` and `service_request`. The client applies local Magento ACL and confirms the outgoing ticket contents with its operator. The `actor` is a stable opaque identifier for one authorized Magento operator in the installation. Bind ticket ownership and unread state to the verified installation and actor. The actor is a partition key and the signed installation authentication supplies its trust boundary. Mark messages read only for the actor viewing the ticket. Server responses include customer-visible ticket messages and exclude staff-only notes. Enforce idempotency by installation, actor, operation and `request_id`. Return HTTP 409 for a repeat with a different body under the same key.
+
+The optional trouble report fields apply only to ticket creation for `support`, `bug_report`, `configuration_help` and `magento_diagnostics`. `steps` and `expected` are nonblank UTF-8 text capped at 1,200 and 800 characters respectively. Operators review these fields and the selected diagnostics before submission. Core exposes `supportsTicketDiagnostics()` as a client capability so the Assistant can verify it is using a Core version that forwards reviewed evidence. Core validates the entire diagnostics object and returns `invalid` for malformed or unrecognized entries before signing the request.
+
+| Diagnostics key | Accepted values |
+| --- | --- |
+| `php` | Required PHP version with three numeric components, such as `8.4.18`. |
+| `mode` | Required `default`, `developer` or `production`. |
+| `scope` | Required `default`, `websites` or `stores`. |
+| `modules` | Required object with 1–128 enabled KramKit module names. Each name has the prefix `KramKit_` followed by ASCII letters and digits, up to 140 characters total. Values are release strings up to 40 characters or `null` for unknown versions. Releases follow `^v?[0-9]{1,9}(?:\.[0-9]{1,9}){2,3}(?:[-+][a-zA-Z0-9][a-zA-Z0-9.+-]*)?$`, such as `0.1.2-rc.1` or `2.4.7-p3`. |
+| `edition` | Optional `Community`, `Enterprise` or `B2B`. |
+| `page` | Optional Magento full action name of up to 120 ASCII letters, digits and underscores. |
+| `locale` | Optional locale with two or three lowercase letters, an underscore and two uppercase letters, such as `en_US`. |
+| `currency` | Optional three-letter uppercase currency code, such as `USD`. |
+| `theme` | Optional theme in `Vendor/theme` form, up to 140 characters, with each part starting with an ASCII letter or digit and using only ASCII letters, digits, underscores, dots or hyphens. |
+| `cron` | Optional `recent`, `overdue` or `unknown`. |
+| `settings` | Optional map of up to 32 effective Boolean switches from the affected module's authorized Assistant profile. Keys are field aliases. No storage paths, text values or deployment configuration are sent. |
+| `caches` | Optional nonempty object with keys `config`, `layout`, `block_html`, `full_page` and `translate`. Each value is `enabled`, `disabled` or `invalidated`. |
+| `indexes` | Optional nonempty object with keys `catalog_category_product`, `catalog_product_category`, `catalog_product_price` and `catalogsearch_fulltext`. Each value is `valid`, `invalid`, `working` or `suspended`. |
+
+For the signed support report fixture, run `Test/Integration/gateway.php` with the local Magento development autoloader and a synthetic signing key. Supply the authorization code and `support_report: true` on the first JSON line. The driver relays installation connect, ticket creation and installation disconnect, then receives `{"done":true}`. The fixture requests only the `support` scope in this mode.
 
 The shared gateway accepts up to 32 messages, each up to 32 KiB, within the 128 KiB request limit. An optional initial system message is replaced by server instructions. Subsequent roles alternate from user to assistant and end with user. The pilot caps the prepared provider request at 12,288 bytes. A structured reply includes a decision and an answer. Only a proposal may include changes, each for a distinct writable boolean alias. Core and Assistant bind prior turns to the current enrollment and reject a changed connection before dispatch. Access is checked again between provider attempts and before releasing a reply. The service never applies settings.
 
