@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.1.2 · 2027-01-02
+
+Refresh public product guides for the installed module versions and review optional Magento diagnostics before submitting a support request.
+
+Install alongside AI Assistant 0.1.2. The release checks covered the store connection, Magento Admin and scoped configuration apply, readback and revert across five product integrations. See [release verification](README.md#release-verification) for the tested Magento stack.
+
 ## 0.1.2-rc.2 · 2027-01-02
 
 The integration test now checks signed proposals against the available Assistant profiles, including eight additional display settings. The Core runtime, database schema and consent requirements are unchanged from the previous candidate.
