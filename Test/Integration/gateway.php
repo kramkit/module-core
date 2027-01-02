@@ -74,13 +74,17 @@ final class StdioTransport implements TransportInterface
 {
     public int $requests = 0;
 
+    public function __construct(private readonly int $limit)
+    {
+    }
+
     public function send(
         string $method,
         string $target,
         #[\SensitiveParameter] string $body = '',
         #[\SensitiveParameter] array $headers = []
     ): array {
-        if (++$this->requests > 28) {
+        if (++$this->requests > $this->limit) {
             throw new RuntimeException();
         }
         writeLine(compact('method', 'target', 'body', 'headers'));
@@ -127,7 +131,13 @@ final class GatewayRoundTrip extends TestCase
     public function exchange(#[\SensitiveParameter] string $authorizationCode, bool $supportReport = false): void
     {
         $key = new EnvironmentKey();
-        $transport = new StdioTransport();
+        $root = dirname(__DIR__, 3);
+        $products = [];
+        if (!$supportReport) {
+            $products = json_decode(file_get_contents($root . '/KramKit_AiAssistant/etc/products.json'), true, 8, JSON_THROW_ON_ERROR);
+            $products = array_filter($products, static fn (array $entry): bool => empty($entry['guidance_only']));
+        }
+        $transport = new StdioTransport($supportReport ? 3 : count($products) + 2);
         $state = new MemoryState();
         $deployment = $this->createStub(DeploymentConfig::class);
         $deployment->method('get')->willReturn('base64' . base64_encode(random_bytes(32)));
@@ -172,7 +182,6 @@ final class GatewayRoundTrip extends TestCase
 
         $this->phase = 'chat';
         $proposal = new Proposal();
-        $root = dirname(__DIR__, 3);
         require_once $root . '/KramKit_Checkout/Model/Config.php';
         require_once $root . '/KramKit_FreeGift/Model/Assistant/ConfigurationProvider.php';
         $registrar = $this->createStub(ComponentRegistrarInterface::class);
@@ -184,16 +193,14 @@ final class GatewayRoundTrip extends TestCase
         $registry = new ProviderRegistry($manager, $policy, new Profiles($registrar), [
             'KramKit_FreeGift' => new \KramKit\FreeGift\Model\Assistant\ConfigurationProvider(),
         ]);
-        $catalog = json_decode(file_get_contents($root . '/KramKit_AiAssistant/etc/products.json'), true, 8, JSON_THROW_ON_ERROR);
-        $catalog = array_filter($catalog, static fn (array $entry): bool => empty($entry['guidance_only']));
-        self::assertCount(26, array_unique(array_column($catalog, 'module')));
-        $fieldCount = 0;
-        foreach ($catalog as $product) {
+        self::assertNotEmpty($products);
+        self::assertCount(count($products), array_unique(array_column($products, 'module')));
+        foreach ($products as $product) {
             $module = $product['module'];
             $scope = $module === 'KramKit_CheckoutInsights' ? 'stores' : 'default';
             $definition = $registry->get($module, $scope);
             $fields = array_fill_keys(array_keys($definition['fields']), ['value' => false, 'writable' => true]);
-            $fieldCount += count($fields);
+            self::assertNotEmpty($fields, $module);
             $caps = ['current' => $fields, 'schema' => $registry->schema($definition['fields'])];
             $schema = $proposal->schema($caps);
             $context = [
@@ -217,14 +224,13 @@ final class GatewayRoundTrip extends TestCase
             self::assertSame('Review this placement.', $result['answer']);
             self::assertSame(array_fill_keys(array_keys($fields), true), $result['changes']);
         }
-        self::assertSame(41, $fieldCount);
-        self::assertSame(27, $transport->requests);
+        self::assertSame(count($products) + 1, $transport->requests);
 
         $this->phase = 'disconnect';
         self::assertSame(['status' => 'ok', 'data' => ['disconnected' => true]], $connection->disconnect());
         self::assertFalse($central->connected());
         self::assertNull($state->read('connection'));
-        self::assertSame(28, $transport->requests);
+        self::assertSame(count($products) + 2, $transport->requests);
 
         $this->phase = 'chat without a grant';
         try {
@@ -234,7 +240,7 @@ final class GatewayRoundTrip extends TestCase
             self::assertSame(ProviderException::SHARED_ACCESS, $error->reason);
         }
         self::assertSame('offline', $central->request('chat', ['messages' => $messages, 'schema' => $schema])['status']);
-        self::assertSame(28, $transport->requests);
+        self::assertSame(count($products) + 2, $transport->requests);
     }
 
     private function supportReport(

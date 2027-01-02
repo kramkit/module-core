@@ -2,19 +2,19 @@
 
 > [Guide](https://kramkit.com/extensions/#KramKit_Core) · [Check compatibility](https://kramkit.com/tools/compatibility/) · [Request a free assessment](https://kramkit.com/assessment/)
 
-## 0.1.2-rc.1 · Staging release
+## 0.1.2-rc.2 · Staging release
 
 Refresh public product guides from the store and check optional Magento diagnostics before sending a reviewed support request. Update AI Assistant and Core together.
 
 Install both candidates from the Magento project root so Composer uses the matching releases.
 
 ```sh
-composer require kramkit/module-core:0.1.2-rc.1 kramkit/module-ai-assistant:0.1.2-rc.1 --with-dependencies
+composer require kramkit/module-core:0.1.2-rc.2 kramkit/module-ai-assistant:0.1.2-rc.2 --with-dependencies
 ```
 
 Test on a staging copy before production use. Run the normal Magento upgrade, rebuild generated classes and static assets, and clear the affected caches.
 
-Core is the free store connection, update assessment and public catalog client for Magento. It installs `kramkit/module-ai-assistant:^0.1` as a separate package. Product code remains local during an outage. Registration is optional. See the [0.1.2-rc.1 release notes](CHANGELOG.md) for catalog refresh and upgrade instructions.
+Core is the free store connection, update assessment and public catalog client for Magento. It installs `kramkit/module-ai-assistant:^0.1` as a separate package. Product code remains local during an outage. Registration is optional. See the [0.1.2-rc.2 release notes](CHANGELOG.md) for catalog refresh and upgrade instructions.
 
 Open **System → Tools → KramKit Extensions** to inspect enabled modules and their locally verified versions. **Updates** shows the latest KramKit assessment for the connected environment. **Discover** uses public content cached by a manual or authorized scheduled refresh. Product screenshots are retrieved when an administrator opens the preview.
 
