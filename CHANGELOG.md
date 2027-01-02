@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.1.2-rc.2 · 2027-01-02
+
+The integration test now checks signed proposals against the available Assistant profiles, including eight additional display settings. The Core runtime, database schema and consent requirements are unchanged from the previous candidate.
+
+Install Core and AI Assistant 0.1.2-rc.2 together on staging. Confirm the enabled module versions in System → Tools → KramKit Extensions. Open Assistant → Settings on a supported product and review a proposal before applying it. For upgrades from 0.1.1, follow the catalog checks below.
+
 ## 0.1.2-rc.1
 
 The Assistant now refreshes public product guides from the storefront catalog endpoint. The Extensions and Assistant caches remain separate. Signed chat and support calls continue to use the API endpoint and require existing installation permissions.
